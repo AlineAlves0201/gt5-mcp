@@ -37,7 +37,8 @@ Crie um serviço do tipo **Docker Compose**, selecione o repositório `AlineAlve
 | `HUAWEI_SCOPE` | Opcional. Escopo de leitura de passos aprovado, caso seja diferente do padrão documentado abaixo. |
 | `GT5_DOCKER_NETWORK` | Opcional. Nome de uma rede existente compartilhada com o OpenBot. Padrão `dokploy-network`. |
 | `WEBHOOK_URL` | Opcional. URL do receptor. Deixe vazio para usar apenas MCP. |
-| `WEBHOOK_FORMAT` | Opcional. `generic` ou `meetopenbot`. |
+| `WEBHOOK_FORMAT` | Opcional. `generic`, `meetopenbot` ou `nightly-openbot`. |
+| `OPENBOT_WEBHOOK_SECRET` | Obrigatório no modo `nightly-openbot` quando o webhook estiver ativo. Use o segredo da rotina. |
 | `WEBHOOK_BEARER_TOKEN` | Opcional. Preencha se o receptor do webhook exigir bearer token. |
 | `OPENBOT_AGENT_ID`, `OPENBOT_CHANNEL_ID`, `OPENBOT_THREAD_ID` | Opcionais. Direcionamento no modo `meetopenbot`. |
 
@@ -70,6 +71,7 @@ No diretório extraído, execute `cp .env.example .env` e preencha o arquivo. Ma
 
 - **Destino genérico.** Configure `WEBHOOK_URL` e deixe `WEBHOOK_FORMAT=generic`. O destino precisa aceitar um POST JSON. Se exigir bearer token, preencha `WEBHOOK_BEARER_TOKEN`.
 - **meetopenbot/openbot.** Configure `WEBHOOK_FORMAT=meetopenbot` e use o endpoint `/api/publish` da sua instância. O corpo segue o formato documentado de `agent:invoke`. Os campos opcionais `OPENBOT_AGENT_ID`, `OPENBOT_CHANNEL_ID` e `OPENBOT_THREAD_ID` direcionam a entrega. Use um destino em rede privada ou HTTPS.
+- **nightly-labs/openbot.** Configure `WEBHOOK_FORMAT=nightly-openbot`, a URL HTTPS da rotina em `WEBHOOK_URL` e o segredo completo em `OPENBOT_WEBHOOK_SECRET`. O coletor assina o corpo com HMAC-SHA256 e envia os cabeçalhos nativos do OpenBot. A rotina pode filtrar `huawei.steps.updated`; para testar com `demo`, use uma rotina que também aceite `huawei.steps.demo`. Confira o histórico da rotina após o POST. [Webhooks do Nightly Labs OpenBot](https://github.com/nightly-labs/openbot/blob/main/docs/webhooks.md)
 - **Outras distribuições do OpenBot.** Use o formato genérico com um receptor que aceite o JSON ou um adaptador para a API da sua distribuição.
 
 Se o OpenBot estiver em outro projeto Compose, coloque os dois serviços na mesma rede Docker e use o nome ou alias do contêiner no URL. O `localhost` de dentro do coletor aponta para o próprio coletor.
