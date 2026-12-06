@@ -1,6 +1,9 @@
 package main
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -9,6 +12,38 @@ import (
 	"testing"
 	"time"
 )
+
+func TestNightlyOpenBot(t *testing.T) {
+	const secret = "test-signing-key"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Error(err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		stamp := r.Header.Get("X-OpenBot-Timestamp")
+		id := r.Header.Get("X-OpenBot-Delivery-Id")
+		mac := hmac.New(sha256.New, []byte(secret))
+		mac.Write([]byte(stamp + "." + id + "." + string(body)))
+		want := "sha256=" + hex.EncodeToString(mac.Sum(nil))
+		if stamp == "" || id != "test-id" || r.Header.Get("X-OpenBot-Signature") != want ||
+			r.Header.Get("Authorization") != "" || !strings.Contains(string(body), `"data":{"id":"test-id"`) {
+			t.Errorf("unexpected Nightly OpenBot webhook: %s", body)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(http.StatusAccepted)
+	}))
+	defer server.Close()
+	t.Setenv("WEBHOOK_URL", server.URL)
+	t.Setenv("WEBHOOK_FORMAT", "nightly-openbot")
+	t.Setenv("OPENBOT_WEBHOOK_SECRET", secret)
+	t.Setenv("WEBHOOK_BEARER_TOKEN", "unused")
+	if err := deliver(event{"test-id", "huawei.steps.updated", "2026-12-05", "America/Sao_Paulo", 1234}); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestDailySteps(t *testing.T) {
 	const body = `{"group":[
