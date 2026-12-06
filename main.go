@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -15,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 	_ "time/tzdata"
@@ -217,10 +219,17 @@ func dailySteps(reply stepsResponse, location *time.Location) (map[string]int64,
 func deliver(e event) error {
 	var payload any = e
 	headers := map[string]string{"Idempotency-Key": e.ID}
-	if value := os.Getenv("WEBHOOK_BEARER_TOKEN"); value != "" {
+	format := env("WEBHOOK_FORMAT", "generic")
+	if value := os.Getenv("WEBHOOK_BEARER_TOKEN"); value != "" && format != "nightly-openbot" {
 		headers["Authorization"] = "Bearer "+value
 	}
-	if os.Getenv("WEBHOOK_FORMAT") == "meetopenbot" {
+	if format == "nightly-openbot" {
+		payload = struct {
+			Type string `json:"type"`
+			Data event `json:"data"`
+		}{e.Type, e}
+	}
+	if format == "meetopenbot" {
 		prefix := "Huawei Health"
 		if e.Type == "huawei.steps.demo" {
 			prefix = "Teste com dados fictícios do Huawei Health"
@@ -239,6 +248,15 @@ func deliver(e event) error {
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return err
+	}
+	if format == "nightly-openbot" {
+		stamp := strconv.FormatInt(time.Now().Unix(), 10)
+		mac := hmac.New(sha256.New, []byte(os.Getenv("OPENBOT_WEBHOOK_SECRET")))
+		io.WriteString(mac, stamp+"."+e.ID+".")
+		mac.Write(body)
+		headers["X-OpenBot-Timestamp"] = stamp
+		headers["X-OpenBot-Delivery-Id"] = e.ID
+		headers["X-OpenBot-Signature"] = "sha256="+hex.EncodeToString(mac.Sum(nil))
 	}
 	return post(os.Getenv("WEBHOOK_URL"), "webhook", "application/json", bytes.NewReader(body), headers, nil)
 }
@@ -271,8 +289,12 @@ func run() error {
 	}
 	switch env("WEBHOOK_FORMAT", "generic") {
 	case "generic", "meetopenbot":
+	case "nightly-openbot":
+		if webhookEnabled && os.Getenv("OPENBOT_WEBHOOK_SECRET") == "" {
+			return errors.New("configure OPENBOT_WEBHOOK_SECRET com o segredo da rotina")
+		}
 	default:
-		return errors.New("WEBHOOK_FORMAT deve ser generic ou meetopenbot")
+		return errors.New("WEBHOOK_FORMAT deve ser generic, meetopenbot ou nightly-openbot")
 	}
 	location, err := time.LoadLocation(env("HEALTH_TIMEZONE", "America/Sao_Paulo"))
 	if err != nil {
