@@ -1,0 +1,23 @@
+services:
+  health-bridge:
+    build:
+      context: .
+    env_file:
+      - .env
+    restart: unless-stopped
+    expose:
+      - "8080"
+    volumes:
+      - health-state:/data
+    networks:
+      dokploy:
+        aliases:
+          - gt5-mcp
+
+volumes:
+  health-state:
+
+networks:
+  dokploy:
+    external: true
+    name: ${GT5_DOCKER_NETWORK:-dokploy-network}
